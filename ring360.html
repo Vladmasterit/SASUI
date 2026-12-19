@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Security awareness 360° panorama</title>
+<meta name="claude:search" content="A prototype of a panoramic dashboard for a security awareness platform. Dashboard panels sit on a curved 180 or 360 degree wall around the viewer, and you look across them by turning a phone or tablet or by dragging. Panels show sample phishing simulation, training and human risk metrics, with off-screen alert arrows and a full-screen panel view. Also called a magic window, cylinder or wraparound dashboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1726;--panel:#10223a;--line:#24456e;--ink:#eaf3fb;--mute:#9db4cc;--sky:#4fb3e8;--hot:#ff7a1a;--track:#1c3a5e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-serif;display:grid;grid-template-rows:auto 1fr auto;height:100dvh;overflow:hidden}
+button{font:500 14px Inter,system-ui,sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+button[aria-pressed=true]{background:var(--sky);color:var(--bg);border-color:var(--sky)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 14px;border-bottom:1px solid var(--line)}
+header h1{font:600 18px/1.1 Outfit,sans-serif;margin:0;flex:1 1 220px}
+header h1 small{display:block;font:400 12px Inter,sans-serif;color:var(--mute);margin-top:3px}
+.seg{display:flex;gap:4px}
+.seg a{display:grid;place-items:center;min-height:40px;min-width:56px;padding:0 12px;border-radius:10px;border:1px solid var(--line);color:var(--ink);text-decoration:none;font:600 14px Outfit,sans-serif}
+.seg a[aria-current=true]{background:var(--sky);color:var(--bg);border-color:var(--sky)}
+</style>
+<header>
+  <h1 id="ttl">Security awareness · panoramic view<small>Prototype with sample data</small></h1>
+  <nav class="seg" aria-label="View mode"><a href="#arc180" id="m180">180°</a><a href="#ring360" id="m360">360°</a></nav>
+</header>
+
+<style>
+#stage{position:relative;overflow:hidden;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#stage:active{cursor:grabbing}
+#world{position:absolute;inset:0;transform-style:preserve-3d}
+.panel{position:absolute;left:50%;top:50%;width:var(--pw);height:var(--ph);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:4px;backface-visibility:hidden;-webkit-backface-visibility:hidden;overflow:hidden}
+.panel h3{font:500 13px/1.25 Outfit,sans-serif;margin:0;color:var(--mute)}
+.big{font:600 clamp(26px,calc(var(--pw) * .15),46px)/1.05 Outfit,sans-serif}
+.big small{font-size:.42em;font-weight:500;color:var(--mute);margin-left:4px}
+.dl{font-size:12px;color:var(--sky)}
+.dl.bad{color:var(--hot)}
+.viz{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;transition:opacity .3s}
+.panel.far .viz{opacity:.12}
+.panel.alert{border-color:var(--hot);outline:2px solid var(--hot)}
+.viz svg{width:100%;height:100%;max-height:150px;display:block}
+.br{display:grid;grid-template-columns:minmax(0,7em) 1fr auto;gap:6px;align-items:center;font-size:12px;padding:2px 0}
+.br span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute)}
+.bt{height:8px;background:var(--track);border-radius:4px}
+.bt i{display:block;height:100%;background:var(--sky);border-radius:4px}
+.li{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;padding:5px 0;border-bottom:1px solid var(--line)}
+.li span:first-child{color:var(--mute)}
+.edge{position:absolute;top:50%;transform:translateY(-50%);z-index:5;max-width:46%;background:var(--hot);color:var(--bg);border:0;border-radius:999px;font:600 13px/1.25 Inter,sans-serif;padding:8px 14px;text-align:left}
+.edge[hidden]{display:none}
+#eL{left:10px}#eR{right:10px;text-align:right}
+#toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:6;width:min(92%,460px);background:#1a3557;border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:13.5px;text-align:center;transition:opacity .4s;pointer-events:none}
+#toast.off{opacity:0}
+</style>
+<main id="stage" tabindex="0" aria-label="Panoramic dashboard. Drag or use arrow keys to look around; Enter opens the centre panel.">
+  <div id="world"></div>
+  <button class="edge" id="eL" hidden></button>
+  <button class="edge" id="eR" hidden></button>
+  <div id="toast" class="off" role="status"></div>
+</main>
+
+<style>
+footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
+footer .sp{flex:1}
+.gain{display:flex;gap:4px;align-items:center;color:var(--mute);font-size:13px}
+.gain button{min-width:44px;padding:0 8px}
+#ind{display:flex;align-items:center;gap:8px}
+.trk{position:relative;width:140px;height:12px;background:var(--track);border-radius:6px}
+.trk i{position:absolute;top:0;height:100%;background:var(--sky);border-radius:6px}
+.trk b{position:absolute;top:3px;width:2px;height:6px;background:var(--line)}
+.trk b.hot{background:var(--hot);height:12px;top:0}
+</style>
+<footer>
+  <button id="bMotion" aria-pressed="false">Enable motion</button>
+  <button id="bFreeze" aria-pressed="false" disabled>Freeze</button>
+  <button id="bCentre">Recentre</button>
+  <div class="gain" role="group" aria-label="Motion gain">Gain <button data-g="1" aria-pressed="false">1×</button><button data-g="2" aria-pressed="true">2×</button><button data-g="3" aria-pressed="false">3×</button></div>
+  <span class="sp"></span>
+  <div id="ind" aria-hidden="true"></div>
+</footer>
+
+<style>
+#focus{position:fixed;inset:0;z-index:10;background:var(--bg);display:none;overflow:auto;padding:16px}
+#focus.open{display:block}
+.fw{max-width:760px;margin:0 auto;display:grid;gap:10px}
+.fw h2{font:600 28px/1.1 Outfit,sans-serif;margin:6px 0 0}
+.fw .big{font-size:52px}
+.fw p{color:var(--mute);margin:0;max-width:62ch}
+.fw .viz{min-height:200px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.fw .viz svg{max-height:240px}
+.fw .br{font-size:14px;grid-template-columns:minmax(0,11em) 1fr auto}
+.fw .bt{height:12px}
+.fw .li{font-size:15px}
+</style>
+<div id="focus" role="dialog" aria-modal="true" aria-labelledby="fT"><div class="fw" id="fBody"></div></div>
+
+<script>
+{
+const DEFAULT_MODE = 'ring360';
+const P = [
+ {id:'triage',col:-2,row:0,t:'Reported real phishing',v:'11',u:'open',d:'+4 since 09:00',good:false,k:'list',data:[['New',7],['In triage',4],['Confirmed malicious',2],['Closed today',19]],desc:'Real suspicious emails that employees reported with the report button, waiting for the security team.'},
+ {id:'report',col:-1,row:0,t:'Phishing report rate',v:'38',u:'%',d:'+5 pts vs last campaign',good:true,k:'spark',data:[22,24,23,27,29,28,31,33,32,35,33,38],desc:'Share of simulated phishing emails that employees reported, by week.'},
+ {id:'risk',col:0,row:0,t:'Human risk score',v:'62',u:'/100',d:'−3 vs last month',good:true,k:'gauge',data:62,desc:'Combined score from simulation results, training and policy status. Lower is better.'},
+ {id:'train',col:1,row:0,t:'Training completion',v:'87',u:'%',d:'+2 pts this week',good:true,k:'spark',data:[61,64,66,70,72,75,77,80,82,84,85,87],desc:'Share of assigned training that is complete, by week.'},
+ {id:'overdue',col:2,row:0,t:'Overdue training',v:'143',u:'people',d:'+18 this week',good:false,k:'bars',data:[['Sales',41],['Operations',36],['Finance',27],['Engineering',22],['HR',17]],desc:'People with at least one overdue course, by department.'},
+ {id:'campaigns',col:-2,row:1,t:'Simulation campaigns',v:'2',u:'live',d:'1 scheduled',good:true,k:'list',data:[['Invoice lure · day 3 of 10','live'],['Shared file lure · day 6 of 10','live'],['MFA reset lure','Jan 8'],['Parcel delivery lure','ended']],desc:'Phishing simulation campaigns and their status.'},
+ {id:'clicks',col:-1,row:1,t:'Click rate by campaign',v:'9.4',u:'%',d:'−2.1 pts vs previous',good:true,k:'spark',data:[18,17,16.5,15,14.2,13,12.8,12,11.1,10.5,11.5,9.4],desc:'Share of recipients who clicked the link in each simulation campaign.'},
+ {id:'dept',col:0,row:1,t:'Risk score by department',v:'5',u:'depts',d:'Finance highest',good:false,k:'bars',max:100,data:[['Finance',74],['Sales',69],['Operations',63],['HR',55],['Engineering',48]],desc:'Human risk score per department. Lower is better.'},
+ {id:'course',col:1,row:1,t:'Completion by course',v:'5',u:'courses',d:'Lowest: Secure remote work',good:false,k:'bars',max:100,s:'%',data:[['Phishing basics',96],['Passwords and MFA',92],['Data handling',88],['Social engineering',84],['Secure remote work',71]],desc:'Completion rate per training course.'},
+ {id:'policy',col:2,row:1,t:'Policy acknowledgements',v:'94',u:'%',d:'+1 pt this week',good:true,k:'spark',data:[80,82,85,86,88,89,90,91,92,93,93,94],desc:'Share of employees who acknowledged the current security policies.'},
+ {id:'emea',col:3,row:0,back:1,t:'EMEA risk score',v:'58',u:'/100',d:'−4 vs last month',good:true,k:'gauge',data:58,desc:'Human risk score for the EMEA region.'},
+ {id:'amer',col:4,row:0,back:1,t:'Americas risk score',v:'64',u:'/100',d:'+1 vs last month',good:false,k:'gauge',data:64,desc:'Human risk score for the Americas region.'},
+ {id:'apac',col:5,row:0,back:1,t:'APAC risk score',v:'71',u:'/100',d:'+6 vs last month',good:false,k:'gauge',data:71,desc:'Human risk score for the APAC region.'},
+ {id:'bu',col:6,row:0,back:1,t:'Risk by business unit',v:'4',u:'units',d:'Retail highest',good:false,k:'bars',max:100,data:[['Retail',72],['Wholesale',66],['Corporate',57],['Digital',49]],desc:'Human risk score per business unit.'},
+ {id:'creds',col:7,row:0,back:1,t:'Data entered on phishing pages',v:'1.2',u:'%',d:'−0.6 pts vs previous',good:true,k:'spark',data:[3.1,2.9,2.8,2.5,2.4,2.2,2,1.9,1.7,1.6,1.5,1.2],desc:'Share of recipients who typed data into a simulated phishing page.'},
+ {id:'live',col:3,row:1,back:1,t:'Live campaign monitor',v:'4,820',u:'sent',d:'Invoice lure, day 3',good:true,k:'list',data:[['Sent','4,820'],['Opened','2,310'],['Reported','1,604'],['Clicked','412']],desc:'Running totals for the live invoice-lure campaign.'},
+ {id:'funnel',col:4,row:1,back:1,t:'Campaign funnel',v:'8.5',u:'% click',d:'of emails sent',good:true,k:'bars',data:[['Sent',4820],['Opened',2310],['Reported',1604],['Clicked',412],['Data entered',58]],desc:'How recipients moved through the live campaign.'},
+ {id:'lure',col:5,row:1,back:1,t:'Clicks by lure type',v:'Invoice',u:'',d:'Most clicked lure',good:false,k:'bars',max:20,s:'%',data:[['Invoice',14.2],['Shared file',11.8],['Parcel',9.1],['MFA reset',7.6],['HR policy',5.3]],desc:'Click rate per lure type across the last 6 campaigns.'},
+ {id:'ttr',col:6,row:1,back:1,t:'Median time to report',v:'6',u:'min',d:'−2 min vs previous',good:true,k:'spark',data:[15,14,13,12,12,11,10,9,8,8,7,6],desc:'Median minutes from delivery to the first report, by campaign.'},
+ {id:'repeat',col:7,row:1,back:1,t:'Repeat clickers',v:'37',u:'people',d:'Names shown only to admins',good:false,k:'bars',data:[['Sales',12],['Finance',9],['Operations',8],['HR',5],['Engineering',3]],desc:'People who clicked in 2 or more campaigns, by department. Aggregated on purpose.'}
+];
+const ALERTS = [
+ {id:'report',m:'Report rate fell to 31% in the live campaign'},
+ {id:'triage',m:'Triage queue above target: 11 open'},
+ {id:'dept',m:'Finance risk score crossed 70'},
+ {id:'overdue',m:'18 more people overdue this week'},
+ {id:'apac',m:'APAC risk score rose to 71'},
+ {id:'live',m:'Clicks rising in the live campaign'}
+];
+const BLOCKED = 'Motion sensors are not available here (the preview frame blocks them). Drag to look around, or open this page from an HTTPS site on a phone.';
+
+const $ = i => document.getElementById(i);
+const stage = $('stage'), world = $('world'), toastEl = $('toast');
+const wrap = x => ((x + 180) % 360 + 360) % 360 - 180;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+const S = {mode:DEFAULT_MODE, gain:2, motion:false, got:false, init:false, frozen:false, ry:0, rp:0, fy:0, fp:0, y0:0, p0:0, fz:0, fzt:0, my:0, myT:null, mty:0, mtyT:null, cy:0, cty:0, drag:null, alert:null, alertT:0, focus:null, wasFrozen:false};
+const G = {};
+let panels = [];
+
+function viz(p){
+  if (p.k === 'spark'){
+    const d = p.data, lo = Math.min(...d), hi = Math.max(...d), n = d.length;
+    const pts = d.map((v, i) => [i / (n - 1) * 200, 66 - (v - lo) / ((hi - lo) || 1) * 56]);
+    const line = pts.map((q, i) => (i ? 'L' : 'M') + q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('');
+    return `<svg viewBox="0 0 200 70" preserveAspectRatio="none" aria-hidden="true"><path d="${line}L200 70L0 70Z" fill="var(--sky)" fill-opacity=".14"/><path d="${line}" fill="none" stroke="var(--sky)" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  if (p.k === 'gauge'){
+    const f = p.data / 100, x = 100 - 80 * Math.cos(Math.PI * f), y = 100 - 80 * Math.sin(Math.PI * f);
+    const c = p.data >= 65 ? 'var(--hot)' : 'var(--sky)';
+    return `<svg viewBox="0 0 200 108" aria-hidden="true"><path d="M20 100A80 80 0 0 1 180 100" fill="none" stroke="var(--track)" stroke-width="14" stroke-linecap="round"/><path d="M20 100A80 80 0 0 1 ${x.toFixed(1)} ${y.toFixed(1)}" fill="none" stroke="${c}" stroke-width="14" stroke-linecap="round"/><text x="20" y="106" font-size="11" fill="var(--mute)" text-anchor="middle" dy="0">0</text><text x="180" y="106" font-size="11" fill="var(--mute)" text-anchor="middle">100</text></svg>`;
+  }
+  if (p.k === 'bars'){
+    const mx = p.max || Math.max(...p.data.map(r => r[1]));
+    return p.data.map(r => `<div class="br"><span>${esc(r[0])}</span><span class="bt"><i style="width:${(r[1] / mx * 100).toFixed(1)}%"></i></span><span>${esc(r[1].toLocaleString('en-US'))}${p.s || ''}</span></div>`).join('');
+  }
+  return p.data.map(r => `<div class="li"><span>${esc(r[0])}</span><span>${esc(r[1])}</span></div>`).join('');
+}
+
+function build(){
+  panels = P.filter(p => S.mode === 'ring360' || !p.back).map(p => ({...p, a: p.col * 36}));
+  world.innerHTML = panels.map(p => `<div class="panel" data-id="${p.id}"><h3>${esc(p.t)}</h3><div class="big">${esc(p.v)}<small>${esc(p.u)}</small></div><div class="dl${p.good ? '' : ' bad'}">${esc(p.d)}</div><div class="viz">${viz(p)}</div></div>`).join('');
+  panels.forEach(p => p.el = world.querySelector(`[data-id="${p.id}"]`));
+  layout();
+  $('m180').setAttribute('aria-current', S.mode === 'arc180');
+  $('m360').setAttribute('aria-current', S.mode === 'ring360');
+  $('ttl').firstChild.textContent = 'Security awareness · ' + (S.mode === 'arc180' ? '180° view' : '360° view');
+  $('bCentre').textContent = S.mode === 'arc180' ? 'Recentre' : 'Home';
+}
+
+function layout(){
+  const w = stage.clientWidth, h = stage.clientHeight;
+  G.fov = w < 700 ? 56 : w < 1100 ? 74 : 84;
+  G.P = (w / 2) / Math.tan(G.fov / 2 * Math.PI / 180);
+  G.R = G.P;
+  G.dpp = 180 / Math.PI / G.R;
+  const pw = 2 * G.R * Math.tan(18 * Math.PI / 180) - 14;
+  const ph = clamp(Math.min((h - 28) * .62, pw * 1.2), 170, 360);
+  G.step = ph + 14;
+  G.range = Math.max(0, (2 * ph + 14 - (h - 24)) / 2);
+  stage.style.perspective = G.P + 'px';
+  world.style.setProperty('--pw', pw + 'px');
+  world.style.setProperty('--ph', ph + 'px');
+  panels.forEach(p => p.el.style.transform = `rotateY(${-p.a}deg) translateZ(${-G.R}px) translateY(${(p.row - .5) * G.step}px) translate(-50%,-50%)`);
+  drawInd(true);
+}
+
+function devYaw(){ if (!S.motion || !S.init) return 0; if (S.frozen) return S.fz; return S.gain * wrap(S.fy - S.y0); }
+function devTy(){ if (!S.motion || !S.init || !G.range) return 0; if (S.frozen) return S.fzt; return (S.p0 - S.fp) / 16 * 2 * G.range; }
+function rawYaw(){ return devYaw() + S.my; }
+function rawTy(){ return -G.range + devTy() + S.mty; }
+
+function ori(al, be, ga){
+  const r = Math.PI / 180, b = be * r, g = ga * r, a = al * r;
+  const cX = Math.cos(b), sX = Math.sin(b), cY = Math.cos(g), sY = Math.sin(g), cZ = Math.cos(a), sZ = Math.sin(a);
+  const dx = -(cZ * sY + sZ * sX * cY), dy = -(sZ * sY - cZ * sX * cY), dz = -(cX * cY);
+  return [Math.atan2(dx, dy) / r, Math.asin(clamp(dz, -1, 1)) / r];
+}
+function onOri(e){
+  if (e.beta == null) return;
+  const q = ori(e.alpha || 0, e.beta, e.gamma || 0);
+  S.ry = q[0]; S.rp = q[1];
+  if (!S.init){ S.fy = S.y0 = q[0]; S.fp = S.p0 = q[1]; S.init = true; }
+  S.got = true;
+}
+
+let tt;
+function toast(m, ms){ toastEl.textContent = m; toastEl.classList.remove('off'); clearTimeout(tt); tt = setTimeout(() => toastEl.classList.add('off'), ms || 5000); }
+
+async function toggleMotion(){
+  if (S.motion){
+    S.my = rawYaw(); S.mty = devTy() + S.mty; S.motion = false; S.frozen = false;
+    removeEventListener('deviceorientation', onOri); ui(); return;
+  }
+  try {
+    if (typeof DeviceOrientationEvent === 'undefined'){ toast(BLOCKED); return; }
+    if (typeof DeviceOrientationEvent.requestPermission === 'function'){
+      const r = await DeviceOrientationEvent.requestPermission();
+      if (r !== 'granted'){ toast('Motion access was declined. Drag to look around instead.'); return; }
+    }
+  } catch (err){ toast(BLOCKED, 7000); return; }
+  S.got = false; S.init = false;
+  addEventListener('deviceorientation', onOri);
+  S.motion = true; ui();
+  toast('Turn the device to look around. Freeze holds the view still.');
+  setTimeout(() => { if (S.motion && !S.got){ S.motion = false; removeEventListener('deviceorientation', onOri); ui(); toast(BLOCKED, 7000); } }, 1500);
+}
+function toggleFreeze(){
+  if (!S.motion) return;
+  if (!S.frozen){ S.fz = devYaw(); S.fzt = devTy(); S.frozen = true; }
+  else { S.y0 = S.fy - S.fz / S.gain; S.p0 = S.fp + (G.range ? S.fzt * 16 / (2 * G.range) : 0); S.frozen = false; }
+  ui();
+}
+function setGain(g){
+  const t = devYaw(); S.gain = g;
+  if (S.motion && S.init && !S.frozen) S.y0 = S.fy - t / g;
+  document.querySelectorAll('[data-g]').forEach(b => b.setAttribute('aria-pressed', +b.dataset.g === g));
+}
+function recentre(){
+  if (S.motion && S.init){ S.y0 = S.fy; S.p0 = S.fp; S.fz = 0; S.fzt = 0; S.myT = 0; S.mtyT = 0; return; }
+  goTo(0, 0);
+}
+function goTo(a, row){
+  const t0 = rawYaw(), d = S.mode === 'arc180' ? a - t0 : wrap(a - t0);
+  S.myT = S.my + d;
+  if (row != null){ const target = row ? G.range : -G.range; S.mtyT = S.mty + (target - rawTy()); }
+}
+function ui(){
+  const m = $('bMotion'); m.setAttribute('aria-pressed', S.motion); m.textContent = S.motion ? 'Motion on' : 'Enable motion';
+  const f = $('bFreeze'); f.disabled = !S.motion; f.setAttribute('aria-pressed', S.frozen); f.textContent = S.frozen ? 'Frozen' : 'Freeze';
+}
+
+function openFocus(id){
+  const p = panels.find(x => x.id === id); if (!p) return;
+  S.focus = id;
+  if (S.alert && S.alert.id === id) clearAlert();
+  if (S.motion && !S.frozen){ S.wasFrozen = false; toggleFreeze(); } else S.wasFrozen = true;
+  $('fBody').innerHTML = `<div><button id="fBack">Back to panorama</button></div><h2 id="fT">${esc(p.t)}</h2><div class="big">${esc(p.v)}<small>${esc(p.u)}</small></div><div class="dl${p.good ? '' : ' bad'}">${esc(p.d)}</div><p>${esc(p.desc)}</p><div class="viz">${viz(p)}</div><p style="font-size:13px">Full panel view: filters, drill-down and tooltips would live here. Sample data.</p>`;
+  $('focus').classList.add('open');
+  $('fBack').onclick = closeFocus; $('fBack').focus();
+}
+function closeFocus(){
+  $('focus').classList.remove('open');
+  if (S.motion && S.frozen && !S.wasFrozen) toggleFreeze();
+  S.focus = null; stage.focus();
+}
+
+function clearAlert(){ if (!S.alert) return; const p = panels.find(x => x.id === S.alert.id); p && p.el.classList.remove('alert'); S.alert = null; $('eL').hidden = $('eR').hidden = true; }
+function raiseAlert(){
+  if (S.alert || S.focus) return;
+  const pool = ALERTS.filter(a => { const p = panels.find(x => x.id === a.id); return p && Math.abs(wrap(p.a - S.cy)) > G.fov / 2 + 6; });
+  if (!pool.length) return;
+  const a = pool[Math.floor(Date.now() / 1000) % pool.length];
+  S.alert = a; S.alertT = 0;
+  panels.find(x => x.id === a.id).el.classList.add('alert');
+}
+function goAlert(){ if (!S.alert) return; const p = panels.find(x => x.id === S.alert.id); goTo(p.a, p.row); }
+
+function drawInd(rebuild){
+  const ind = $('ind');
+  if (rebuild){
+    ind.innerHTML = S.mode === 'arc180'
+      ? `<div class="trk" id="trk">${panels.filter(p => !p.row).map(p => `<b data-id="${p.id}" style="left:${(p.a + 90) / 180 * 100}%"></b>`).join('')}<i id="win"></i></div>`
+      : `<svg width="44" height="44" viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" fill="none" stroke="var(--line)" stroke-width="2"/><path id="wedge" fill="var(--sky)" fill-opacity=".55"/>${panels.filter(p => !p.row).map(p => `<circle data-id="${p.id}" cx="${(22 + 18 * Math.sin(p.a * Math.PI / 180)).toFixed(1)}" cy="${(22 - 18 * Math.cos(p.a * Math.PI / 180)).toFixed(1)}" r="2.4" fill="var(--mute)"/>`).join('')}</svg>`;
+    return;
+  }
+  const hot = S.alert && S.alert.id;
+  if (S.mode === 'arc180'){
+    const w = $('win'); if (!w) return;
+    const l = clamp((S.cy - G.fov / 2 + 90) / 180 * 100, 0, 100), r = clamp((S.cy + G.fov / 2 + 90) / 180 * 100, 0, 100);
+    w.style.left = l + '%'; w.style.width = (r - l) + '%';
+    ind.querySelectorAll('b').forEach(b => b.classList.toggle('hot', b.dataset.id === hot));
+  } else {
+    const wd = $('wedge'); if (!wd) return;
+    const r = Math.PI / 180, a1 = (S.cy - G.fov / 2) * r, a2 = (S.cy + G.fov / 2) * r;
+    wd.setAttribute('d', `M22 22L${22 + 18 * Math.sin(a1)} ${22 - 18 * Math.cos(a1)}A18 18 0 0 1 ${22 + 18 * Math.sin(a2)} ${22 - 18 * Math.cos(a2)}Z`);
+    ind.querySelectorAll('circle[data-id]').forEach(c => c.setAttribute('fill', c.dataset.id === hot ? 'var(--hot)' : 'var(--mute)'));
+  }
+}
+
+let last = performance.now();
+function frame(now){
+  const dt = Math.min(64, now - last); last = now;
+  if (S.motion && S.init && !S.frozen){
+    const d = wrap(S.ry - S.fy); if (Math.abs(d) > .35) S.fy += d * .5;
+    S.fp += (S.rp - S.fp) * .5;
+  }
+  if (S.myT != null){ S.my += (S.myT - S.my) * .18; if (Math.abs(S.myT - S.my) < .05){ S.my = S.myT; S.myT = null; } }
+  if (S.mtyT != null){ S.mty += (S.mtyT - S.mty) * .18; if (Math.abs(S.mtyT - S.mty) < .3){ S.mty = S.mtyT; S.mtyT = null; } }
+  let t = rawYaw();
+  if (S.mode === 'arc180'){ const L = 72, o = Math.abs(t) - L; if (o > 0) t = Math.sign(t) * (L + Math.min(14, o * .25)); }
+  const ty = clamp(rawTy(), -G.range - 20, G.range + 20);
+  S.cy += wrap(t - S.cy) * .22;
+  S.cty += (ty - S.cty) * .22;
+  world.style.transform = `translateZ(${G.P}px) translateY(${-S.cty}px) rotateY(${S.cy}deg)`;
+  for (const p of panels){
+    const df = Math.abs(wrap(p.a - S.cy));
+    p.el.style.visibility = df < G.fov / 2 + 45 ? 'visible' : 'hidden';
+    p.el.classList.toggle('far', df > G.fov * .42);
+  }
+  if (S.alert){
+    const p = panels.find(x => x.id === S.alert.id), df = wrap(p.a - S.cy), off = Math.abs(df) > G.fov / 2 - 4;
+    $('eL').hidden = !(off && df < 0); $('eR').hidden = !(off && df > 0);
+    $('eL').textContent = '‹ ' + S.alert.m; $('eR').textContent = S.alert.m + ' ›';
+    if (!off){ S.alertT += dt; if (S.alertT > 2500) clearAlert(); }
+  }
+  drawInd(false);
+  requestAnimationFrame(frame);
+}
+
+stage.addEventListener('pointerdown', e => {
+  if (e.target.closest('.edge')) return;
+  S.drag = {x:e.clientX, y:e.clientY, lx:e.clientX, ly:e.clientY, lt:e.timeStamp, vx:0, vy:0, moved:false};
+  S.myT = S.mtyT = null;
+  stage.setPointerCapture(e.pointerId);
+});
+stage.addEventListener('pointermove', e => {
+  const d = S.drag; if (!d) return;
+  const dx = e.clientX - d.lx, dy = e.clientY - d.ly, dtm = Math.max(1, e.timeStamp - d.lt);
+  S.my -= dx * G.dpp; S.mty -= dy;
+  d.vx = dx / dtm; d.vy = dy / dtm; d.lx = e.clientX; d.ly = e.clientY; d.lt = e.timeStamp;
+  if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 6) d.moved = true;
+});
+function endDrag(e){
+  const d = S.drag; if (!d) return; S.drag = null;
+  if (!d.moved){ const el = document.elementFromPoint(e.clientX, e.clientY); const pe = el && el.closest('.panel'); if (pe) openFocus(pe.dataset.id); return; }
+  const t0 = rawYaw(), fling = -d.vx * G.dpp * 160;
+  let a = Math.round((t0 + fling) / 36) * 36;
+  if (S.mode === 'arc180') a = clamp(a, -72, 72);
+  S.myT = S.my + (a - t0);
+  if (G.range){ const cur = rawTy(), target = (cur - d.vy * 120) > 0 ? G.range : -G.range; S.mtyT = S.mty + (target - cur); }
+}
+stage.addEventListener('pointerup', endDrag);
+stage.addEventListener('pointercancel', () => { S.drag = null; });
+
+stage.addEventListener('keydown', e => {
+  const t = Math.round(rawYaw() / 36) * 36, cur = rawTy() > 0 ? 1 : 0;
+  if (e.key === 'ArrowLeft') goTo(S.mode === 'arc180' ? Math.max(-72, t - 36) : t - 36, null);
+  else if (e.key === 'ArrowRight') goTo(S.mode === 'arc180' ? Math.min(72, t + 36) : t + 36, null);
+  else if (e.key === 'ArrowUp') goTo(rawYaw(), 0);
+  else if (e.key === 'ArrowDown') goTo(rawYaw(), 1);
+  else if (e.key === 'Home') goTo(0, 0);
+  else if (e.key === 'Enter'){ const p = panels.filter(p => p.row === cur).sort((a, b) => Math.abs(wrap(a.a - S.cy)) - Math.abs(wrap(b.a - S.cy)))[0]; p && openFocus(p.id); }
+  else return;
+  e.preventDefault();
+});
+addEventListener('keydown', e => { if (e.key === 'Escape' && S.focus) closeFocus(); });
+
+$('bMotion').onclick = toggleMotion;
+$('bFreeze').onclick = toggleFreeze;
+$('bCentre').onclick = recentre;
+document.querySelectorAll('[data-g]').forEach(b => b.onclick = () => setGain(+b.dataset.g));
+$('eL').onclick = goAlert; $('eR').onclick = goAlert;
+
+function route(){
+  const h = location.hash.slice(1), m = h === 'arc180' || h === 'ring360' ? h : DEFAULT_MODE;
+  if (m === S.mode && panels.length) return;
+  S.mode = m; clearAlert(); S.my = 0; S.myT = null; S.mty = 0; S.mtyT = null; S.cy = 0;
+  if (S.motion && S.init){ S.y0 = S.fy; S.p0 = S.fp; }
+  build();
+}
+addEventListener('hashchange', route);
+new ResizeObserver(() => { if (panels.length) layout(); }).observe(stage);
+
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({gain:S.gain}));
+const start = d => { if (d && d.gain) setGain(d.gain); };
+if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
+
+route();
+S.cty = -G.range;
+setInterval(raiseAlert, 14000);
+setTimeout(raiseAlert, 6000);
+toast('Drag to look around, or tap Enable motion. Tap a panel to open it.', 6000);
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
